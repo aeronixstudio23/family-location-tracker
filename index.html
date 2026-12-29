@@ -1,0 +1,766 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<title>Family Location Tracker</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+  :root{
+    --bg:#f4f6fb; --card:#ffffff; --ink:#17203a; --muted:#5b657d;
+    --brand:#2563eb; --brand-dark:#1d4ed8; --green:#16a34a; --red:#dc2626;
+    --amber-bg:#fef3c7; --line:#e2e8f0; --radius:16px;
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent}
+  body{margin:0; background:var(--bg); color:var(--ink);
+    font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans",sans-serif; line-height:1.45}
+  .wrap{max-width:640px; margin:0 auto; padding:14px 14px 40px}
+  header{padding:10px 2px 4px}
+  h1{font-size:1.45rem; margin:0 0 2px}
+  .sub{color:var(--muted); margin:0; font-size:.95rem}
+  .card{background:var(--card); border:1px solid var(--line); border-radius:var(--radius);
+    padding:16px; margin-top:14px; box-shadow:0 1px 3px rgba(15,23,42,.05)}
+  .card h2{font-size:1.05rem; margin:0 0 10px}
+  label{font-weight:600; font-size:.92rem; display:block; margin-bottom:6px}
+  input[type="text"], input[type="number"]{width:100%; padding:12px; font-size:1rem;
+    border:1.5px solid var(--line); border-radius:12px; background:#fff; color:var(--ink)}
+  input:focus{outline:2px solid var(--brand); outline-offset:1px; border-color:transparent}
+  .dur-row{display:flex; flex-wrap:wrap; gap:8px; margin:6px 0 4px}
+  .dur-btn{flex:1 1 21%; padding:11px 4px; font-size:.98rem; font-weight:600; cursor:pointer;
+    border:1.5px solid var(--line); border-radius:12px; background:#fff; color:var(--ink)}
+  .dur-btn.selected{background:var(--brand); border-color:var(--brand); color:#fff}
+  .custom-wrap{display:none; margin-top:10px}
+  .custom-wrap.show{display:block}
+  .hint{color:var(--muted); font-size:.88rem; margin:6px 0 0}
+  .big-btn{width:100%; padding:15px; margin-top:14px; font-size:1.05rem; font-weight:700;
+    border:none; border-radius:14px; cursor:pointer; background:var(--brand); color:#fff;
+    display:block; text-align:center; text-decoration:none}
+  .big-btn:active{background:var(--brand-dark)}
+  .stop-btn{background:var(--red)}
+  .ghost-btn{width:100%; padding:12px; margin-top:10px; font-size:1rem; font-weight:600;
+    border:1.5px solid var(--brand); border-radius:14px; cursor:pointer; background:#fff; color:var(--brand)}
+  .status-pill{display:inline-flex; align-items:center; gap:7px; margin-top:10px;
+    padding:6px 12px; border-radius:999px; font-size:.88rem; font-weight:600;
+    background:#eef2ff; color:var(--brand-dark)}
+  .dot{width:9px; height:9px; border-radius:50%; background:#f59e0b; flex:none}
+  .dot.on{background:var(--green)} .dot.off{background:var(--red)}
+  .error{display:none; margin-top:12px; padding:12px; border-radius:12px;
+    background:#fef2f2; border:1px solid #fecaca; color:#991b1b; font-size:.95rem}
+  .error.show{display:block}
+  .notice{display:none; margin-top:12px; padding:12px; border-radius:12px;
+    background:#ecfdf5; border:1px solid #a7f3d0; color:#065f46; font-size:.95rem}
+  .notice.show{display:block}
+  .warn{margin-top:12px; padding:12px; border-radius:12px; font-size:.95rem;
+    background:var(--amber-bg); border:1px solid #fde68a; color:#92400e}
+  .link-row{display:flex; gap:8px; margin-top:8px}
+  .link-row input{flex:1; font-size:.8rem; color:var(--muted); min-width:0}
+  .link-row button{flex:none; padding:0 14px; font-weight:700; border:none; border-radius:12px;
+    background:var(--brand); color:#fff; cursor:pointer; font-size:.92rem}
+  .remaining{font-size:1.12rem; font-weight:700; color:var(--green); margin:4px 0 2px}
+  #map{height:340px; border-radius:12px; z-index:0; background:#e8eef7}
+  .member{display:flex; align-items:flex-start; gap:12px; padding:12px 2px; border-top:1px solid var(--line)}
+  .member:first-of-type{border-top:none}
+  .avatar{flex:none; width:42px; height:42px; border-radius:50%; color:#fff;
+    display:flex; align-items:center; justify-content:center; font-weight:800; font-size:1.05rem}
+  .member-main{flex:1; min-width:0}
+  .member-name{font-weight:700; overflow-wrap:anywhere}
+  .badge{display:inline-block; vertical-align:1px; margin-left:7px; padding:1px 8px;
+    border-radius:999px; font-size:.72rem; font-weight:800}
+  .badge.live{background:#dcfce7; color:#166534}
+  .badge.last{background:#e2e8f0; color:#475569}
+  .member-meta{color:var(--muted); font-size:.88rem; margin-top:2px}
+  .dir-link{flex:none; align-self:center; padding:9px 13px; border-radius:11px;
+    background:#eef2ff; color:var(--brand-dark); font-weight:700; text-decoration:none; font-size:.9rem}
+  .empty{color:var(--muted); text-align:center; padding:14px 6px; margin:0}
+  .pin{width:34px; height:34px; border-radius:50% 50% 50% 0; transform:rotate(-45deg);
+    border:2.5px solid #fff; box-shadow:0 2px 6px rgba(0,0,0,.35);
+    display:flex; align-items:center; justify-content:center}
+  .pin span{transform:rotate(45deg); color:#fff; font-weight:800; font-size:.95rem}
+  .closed{text-align:center; padding:70px 24px}
+  .closed .lock{font-size:3rem}
+  footer{color:var(--muted); font-size:.86rem; margin-top:18px; padding:0 4px}
+  [hidden]{display:none !important}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <!-- Band page: bina sahi link ke sirf yahi dikhta hai -->
+  <div class="closed" id="closedView">
+    <div class="lock">🔒</div>
+    <h1>Yeh page sirf family link se khulta hai</h1>
+    <p class="sub">Agar tum family member ho, to host ke bheje hue poore link par click karo.<br>
+    Bina link ke yahan kuch nahi dikhta.</p>
+  </div>
+
+  <!-- Setup: host + member link banana -->
+  <div id="setupView" hidden>
+    <header>
+      <h1>📍 Family Location Tracker — Setup</h1>
+      <p class="sub">Do link ban gaye hain. Dono ko copy karke surakshit rakh lo.</p>
+    </header>
+    <section class="card">
+      <h2>👑 1. Host link — sirf tumhare liye</h2>
+      <p class="hint" style="margin-top:0">Is link se tumhe <b>sab family members ki location</b> dikhegi.
+      Ye link <b>kisi ko mat bhejo</b> — jiske paas ye hoga, wo sabki location dekh sakega.</p>
+      <div class="link-row">
+        <input type="text" id="setupHostLink" readonly aria-label="Host link">
+        <button type="button" data-copy="setupHostLink">Copy karo</button>
+      </div>
+      <div class="warn">⚠️ Host link kho gaya to locations dekhne ka koi dusra tareeka nahi hai.
+      Ise apne paas save kar lo (jaise apne hi WhatsApp par bhejkar pin kar lo).</div>
+    </section>
+    <section class="card">
+      <h2>👨‍👩‍👧 2. Member link — family ke liye</h2>
+      <p class="hint" style="margin-top:0">Ye link family members ko bhejo. Wo apni location share karenge,
+      lekin <b>unhe kisi aur ki location nahi dikhegi — location sirf tumhe (host ko) dikhegi.</b></p>
+      <div class="link-row">
+        <input type="text" id="setupMemberLink" readonly aria-label="Member link">
+        <button type="button" data-copy="setupMemberLink">Copy karo</button>
+      </div>
+      <p class="hint">Member link bhi sirf family ko bhejo — jiske paas hoga, wo apni location is room me bhej sakta hai.</p>
+      <a class="big-btn" id="openHostBtn" href="#">👑 Host view kholo</a>
+    </section>
+  </div>
+
+  <!-- Host / Member view -->
+  <div id="appView" hidden>
+    <header>
+      <h1>📍 Family Location Tracker</h1>
+      <p class="sub" id="modeSub"></p>
+      <span class="status-pill"><span class="dot" id="connDot"></span><span id="connText">Connect ho raha hai…</span></span>
+    </header>
+
+    <div class="notice" id="infoNotice"></div>
+
+    <section class="card" id="startCard">
+      <h2>Apni location share karo</h2>
+      <label for="nameInput">Tumhara naam</label>
+      <input type="text" id="nameInput" placeholder="Jaise: Mummy, Papa, Rahul…" maxlength="40" autocomplete="name">
+      <label style="margin-top:14px">Kitni der ke liye share karna hai?</label>
+      <div class="dur-row" id="durRow">
+        <button type="button" class="dur-btn" data-hours="12">12 ghante</button>
+        <button type="button" class="dur-btn selected" data-hours="24">24 ghante</button>
+        <button type="button" class="dur-btn" data-hours="48">48 ghante</button>
+        <button type="button" class="dur-btn" data-hours="custom">Custom</button>
+      </div>
+      <div class="custom-wrap" id="customWrap">
+        <label for="customHours">Custom ghante (1 se 720 tak)</label>
+        <input type="number" id="customHours" min="1" max="720" step="1" inputmode="numeric" placeholder="Jaise: 72">
+        <p class="hint" id="customHint"></p>
+      </div>
+      <button type="button" class="big-btn" id="startBtn">📍 Location share karo (24 ghante)</button>
+      <div class="error" id="geoError" role="alert"></div>
+      <p class="hint">Share dabane par browser location permission mangega — <b>Allow</b> karna.
+      Time khatam hote hi sharing apne aap band ho jayegi.</p>
+    </section>
+
+    <section class="card" id="sharingCard" hidden>
+      <h2>✅ Tumhari location share ho rahi hai</h2>
+      <p class="remaining" id="remainingText"></p>
+      <p class="hint" id="sharingMeta"></p>
+      <p class="hint" id="ownPosText"></p>
+      <label style="margin-top:14px">Sharing aur badhao</label>
+      <div class="dur-row" id="extRow">
+        <button type="button" class="dur-btn" data-hours="12">+12 ghante</button>
+        <button type="button" class="dur-btn selected" data-hours="24">+24 ghante</button>
+        <button type="button" class="dur-btn" data-hours="48">+48 ghante</button>
+        <button type="button" class="dur-btn" data-hours="custom">Custom</button>
+      </div>
+      <div class="custom-wrap" id="extCustomWrap">
+        <label for="extCustomHours">Custom ghante (1 se 720 tak)</label>
+        <input type="number" id="extCustomHours" min="1" max="720" step="1" inputmode="numeric" placeholder="Jaise: 72">
+        <p class="hint" id="extCustomHint"></p>
+      </div>
+      <button type="button" class="ghost-btn" id="extendBtn">⏰ Time badhao</button>
+      <button type="button" class="big-btn stop-btn" id="stopBtn">🛑 Sharing band karo</button>
+      <div class="error" id="shareError" role="alert"></div>
+    </section>
+
+    <!-- Sirf host ko dikhta hai -->
+    <div id="hostOnly" hidden>
+      <section class="card">
+        <h2>👨‍👩‍👧 Family member link</h2>
+        <p class="hint" style="margin-top:0">Ye link family ko bhejo. Unki location sirf tumhe dikhegi, ek dusre ko nahi.</p>
+        <div class="link-row">
+          <input type="text" id="memberLink" readonly aria-label="Member link">
+          <button type="button" data-copy="memberLink">Copy karo</button>
+        </div>
+        <div class="warn">⚠️ Apna <b>host link kisi ko mat bhejo</b> — usse sabki location dikhti hai.
+        Member link bhi sirf family ko bhejo.</div>
+      </section>
+      <section class="card">
+        <h2>🗺️ Family kahan hai?</h2>
+        <div id="map"></div>
+        <button type="button" class="ghost-btn" id="fitBtn">Sabko map par dikhao</button>
+        <div id="memberList"></div>
+        <p class="empty" id="emptyText">Abhi koi location share nahi kar raha.<br>
+        Family ko member link bhejo — wo share karte hi yahan dikhne lagenge.</p>
+      </section>
+    </div>
+
+    <footer>
+      🔒 Location phone par hi host ke liye encrypt hokar jaati hai — beech wala server aur
+      dusre members use padh hi nahi sakte. Location sirf tab update hoti hai jab ye page
+      phone par <b>khula</b> ho; page band karne par host ko last location dikhegi.
+    </footer>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
+<script>
+"use strict";
+/* ============================================================
+   Family Location Tracker — standalone, sirf link se khulta hai
+   - #setup        : host + member link banao
+   - #host=<token> : host view (sabki location sirf host ko)
+   - #join=<token> : member view (sirf apni location bhejta hai)
+   - bina / galat link: band page, koi data nahi
+   Crypto: host ka ECDH P-256 keypair. Member har update ko
+   ephemeral ECDH + AES-GCM se host public key par encrypt karta
+   hai — broker aur dusre members sirf ciphertext dekhte hain.
+   Sync: MQTT over secure WebSocket (public broker), retained msgs.
+   ============================================================ */
+
+var BROKERS = [
+  "wss://broker.hivemq.com:8884/mqtt",
+  "wss://broker.emqx.io:8084/mqtt"
+];
+var MAX_HOURS = 720;
+var PUBLISH_MIN_INTERVAL_MS = 10000;
+var HEARTBEAT_MS = 60000;
+var LIVE_WINDOW_MS = 120000;
+var COLORS = ["#2563eb","#dc2626","#16a34a","#9333ea","#ea580c","#0891b2","#db2777","#65a30d"];
+
+function $(id){ return document.getElementById(id); }
+function bytesToB64(b){ var s=""; for(var i=0;i<b.length;i++) s+=String.fromCharCode(b[i]); return btoa(s); }
+function b64ToBytes(s){ var t=atob(s),o=new Uint8Array(t.length); for(var i=0;i<t.length;i++)o[i]=t.charCodeAt(i); return o; }
+function bytesToB64Url(b){ return bytesToB64(b).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,""); }
+function b64UrlToBytes(s){ var b=s.replace(/-/g,"+").replace(/_/g,"/"); while(b.length%4)b+="="; return b64ToBytes(b); }
+function randomBytes(n){ var b=new Uint8Array(n); crypto.getRandomValues(b); return b; }
+function randomId(){ return bytesToB64Url(randomBytes(12)); }
+function escapeHtml(s){ return String(s).replace(/[&<>"']/g,function(c){
+  return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]; }); }
+function formatRemaining(ms){
+  if (ms<=0) return "time khatam";
+  var m=Math.ceil(ms/60000), d=Math.floor(m/1440), h=Math.floor((m%1440)/60), mi=m%60, p=[];
+  if(d)p.push(d+" din"); if(h)p.push(h+" ghante"); if(!d&&mi)p.push(mi+" minute");
+  return p.length?p.join(" "):"1 minute se kam";
+}
+function formatAgo(ts){
+  var diff=Date.now()-ts;
+  if(diff<45000) return "abhi-abhi";
+  var min=Math.floor(diff/60000);
+  if(min<60) return min+" minute pehle";
+  var hr=Math.floor(min/60);
+  if(hr<24) return hr+" ghante "+(min%60)+" minute pehle";
+  return Math.floor(hr/24)+" din "+(hr%24)+" ghante pehle";
+}
+function hoursHint(h){
+  if(!h||isNaN(h)) return "";
+  if(h<1||h>MAX_HOURS) return "1 se 720 ghante ke beech ka number likho.";
+  var d=Math.floor(h/24), r=h%24;
+  if(!d) return "Matlab lagbhag "+h+" ghante.";
+  return "Matlab lagbhag "+d+" din"+(r?" "+r+" ghante":"")+".";
+}
+function distanceMeters(a,b){
+  var R=6371000,t=Math.PI/180,dLat=(b.lat-a.lat)*t,dLng=(b.lng-a.lng)*t;
+  var s=Math.sin(dLat/2)*Math.sin(dLat/2)+Math.cos(a.lat*t)*Math.cos(b.lat*t)*Math.sin(dLng/2)*Math.sin(dLng/2);
+  return 2*R*Math.asin(Math.sqrt(s));
+}
+function colorFor(id){ var h=0; for(var i=0;i<id.length;i++)h=(h*31+id.charCodeAt(i))>>>0; return COLORS[h%COLORS.length]; }
+async function sha256Hex(bytes){
+  var d=await crypto.subtle.digest("SHA-256",bytes);
+  return Array.from(new Uint8Array(d)).map(function(b){return b.toString(16).padStart(2,"0");}).join("");
+}
+function baseUrl(){ return location.origin + location.pathname; }
+function encodeToken(obj){ return bytesToB64Url(new TextEncoder().encode(JSON.stringify(obj))); }
+function decodeToken(str){ return JSON.parse(new TextDecoder().decode(b64UrlToBytes(str))); }
+
+/* ---------- state ---------- */
+var mode = "closed";            // closed | setup | host | member
+var roomId = null;              // base64url string (dono links me)
+var hostPublicKey = null;       // CryptoKey (member + host dono ke paas)
+var hostPrivateKey = null;      // CryptoKey (sirf host)
+var topicBase = null, storageKey = null;
+var client=null, connected=false, brokerIndex=0, attemptSeq=0;
+var reconnectTimer=null, connectWatchdog=null;
+var pendingClearRetained=false, pendingPublish=false;
+var own={ id:null, name:"", expiresAt:0, sharing:false, lastPos:null };
+var watchId=null, lastPublishAt=0, lastPublishedPos=null;
+var members=new Map(), markers=new Map(), map=null, fittedOnce=false;
+var selectedHours=24, customMode=false, extSelectedHours=24, extCustomMode=false;
+
+/* ---------- setup ---------- */
+async function runSetup(){
+  mode="setup";
+  var saved=null;
+  try{ saved=JSON.parse(sessionStorage.getItem("flt-setup")||"null"); }catch(e){}
+  if(!saved || !saved.hostToken || !saved.memberToken){
+    var kp=await crypto.subtle.generateKey({name:"ECDH",namedCurve:"P-256"},true,["deriveKey","deriveBits"]);
+    var pubRaw=new Uint8Array(await crypto.subtle.exportKey("raw",kp.publicKey)); // 0x04||x||y
+    var privJwk=await crypto.subtle.exportKey("jwk",kp.privateKey);
+    var room=bytesToB64Url(randomBytes(16));
+    var x=bytesToB64Url(pubRaw.slice(1,33)), y=bytesToB64Url(pubRaw.slice(33,65));
+    saved={
+      hostToken: encodeToken({v:1,r:room,d:privJwk.d,x:x,y:y}),
+      memberToken: encodeToken({v:1,r:room,x:x,y:y})
+    };
+    try{ sessionStorage.setItem("flt-setup",JSON.stringify(saved)); }catch(e){}
+  }
+  var hostLink=baseUrl()+"#host="+saved.hostToken;
+  var memberLink=baseUrl()+"#join="+saved.memberToken;
+  $("setupHostLink").value=hostLink;
+  $("setupMemberLink").value=memberLink;
+  $("openHostBtn").href=hostLink;
+  $("closedView").hidden=true;
+  $("setupView").hidden=false;
+}
+
+/* ---------- link parse / validate ---------- */
+function parseToken(str, needPrivate){
+  var t=decodeToken(str);
+  if(!t || t.v!==1 || typeof t.r!=="string" || t.r.length<16) throw new Error("bad token");
+  if(b64UrlToBytes(t.r).length!==16) throw new Error("bad room");
+  if(b64UrlToBytes(t.x).length!==32 || b64UrlToBytes(t.y).length!==32) throw new Error("bad pubkey");
+  if(needPrivate && b64UrlToBytes(t.d).length!==32) throw new Error("bad privkey");
+  return t;
+}
+async function importHostKeys(token, needPrivate){
+  var pubRaw=new Uint8Array(65); pubRaw[0]=4;
+  pubRaw.set(b64UrlToBytes(token.x),1); pubRaw.set(b64UrlToBytes(token.y),33);
+  hostPublicKey=await crypto.subtle.importKey("raw",pubRaw,
+    {name:"ECDH",namedCurve:"P-256"},false,[]);
+  if(needPrivate){
+    hostPrivateKey=await crypto.subtle.importKey("jwk",
+      {kty:"EC",crv:"P-256",d:token.d,x:token.x,y:token.y},
+      {name:"ECDH",namedCurve:"P-256"},false,["deriveKey","deriveBits"]);
+  }
+}
+
+/* ---------- encryption (member -> host) ---------- */
+async function encryptForHost(obj){
+  var eph=await crypto.subtle.generateKey({name:"ECDH",namedCurve:"P-256"},true,["deriveKey"]);
+  var aes=await crypto.subtle.deriveKey(
+    {name:"ECDH",public:hostPublicKey}, eph.privateKey,
+    {name:"AES-GCM",length:256}, false, ["encrypt"]);
+  var iv=randomBytes(12);
+  var ct=await crypto.subtle.encrypt({name:"AES-GCM",iv:iv},aes,
+    new TextEncoder().encode(JSON.stringify(obj)));
+  var epk=new Uint8Array(await crypto.subtle.exportKey("raw",eph.publicKey));
+  return JSON.stringify({v:2,epk:bytesToB64(epk),iv:bytesToB64(iv),ct:bytesToB64(new Uint8Array(ct))});
+}
+async function decryptAsHost(text){
+  var env=JSON.parse(text);
+  if(!env||env.v!==2||!env.epk||!env.iv||!env.ct) throw new Error("bad envelope");
+  var ephPub=await crypto.subtle.importKey("raw",b64ToBytes(env.epk),
+    {name:"ECDH",namedCurve:"P-256"},false,[]);
+  var aes=await crypto.subtle.deriveKey(
+    {name:"ECDH",public:ephPub}, hostPrivateKey,
+    {name:"AES-GCM",length:256}, false, ["decrypt"]);
+  var plain=await crypto.subtle.decrypt({name:"AES-GCM",iv:b64ToBytes(env.iv)},aes,b64ToBytes(env.ct));
+  return JSON.parse(new TextDecoder().decode(plain));
+}
+
+/* ---------- own state ---------- */
+function saveOwn(){ try{localStorage.setItem(storageKey,JSON.stringify(
+  {id:own.id,name:own.name,expiresAt:own.expiresAt}));}catch(e){} }
+function loadOwn(){ try{ var d=JSON.parse(localStorage.getItem(storageKey)||"null");
+  if(d){ own.id=d.id||null; own.name=d.name||""; own.expiresAt=d.expiresAt||0; } }catch(e){} }
+
+function setConnStatus(state,text){
+  $("connDot").className="dot"+(state==="on"?" on":state==="off"?" off":"");
+  $("connText").textContent=text;
+}
+
+/* ---------- MQTT ---------- */
+function ownTopic(){ return topicBase+"/m/"+own.id; }
+function connectBroker(index){
+  brokerIndex=index;
+  var attempt=++attemptSeq;
+  setConnStatus("wait","Connect ho raha hai…");
+  var c=mqtt.connect(BROKERS[index],{clientId:"flt-"+randomId(),clean:true,
+    reconnectPeriod:0,connectTimeout:8000,keepalive:30});
+  client=c;
+  clearTimeout(connectWatchdog);
+  connectWatchdog=setTimeout(function(){
+    if(attempt===attemptSeq&&!connected){ try{c.end(true);}catch(e){} scheduleReconnect(); }
+  },10000);
+  c.on("connect",function(){
+    if(attempt!==attemptSeq)return;
+    connected=true; clearTimeout(connectWatchdog);
+    setConnStatus("on","Connected hai ✅");
+    if(mode==="host"){
+      c.subscribe(topicBase+"/m/+",{qos:1},function(err){
+        if(err)setConnStatus("wait","Connected hai, par data lene me dikkat hai…");
+      });
+    }
+    if(pendingClearRetained){pendingClearRetained=false;publishClearRetained();}
+    if(own.sharing&&own.lastPos)publishOwn(true);
+    else if(pendingPublish){pendingPublish=false;publishOwn(true);}
+  });
+  c.on("message",function(topic,payload){
+    if(attempt!==attemptSeq||mode!=="host")return;
+    onBrokerMessage(topic,payload);
+  });
+  c.on("error",function(){
+    if(attempt===attemptSeq&&!connected)
+      setConnStatus("wait","Connection me dikkat hai, dobara try kar raha hai…");
+  });
+  c.on("close",function(){
+    if(attempt!==attemptSeq)return;
+    var was=connected; connected=false; clearTimeout(connectWatchdog);
+    setConnStatus("off",was?"Connection toot gaya — dobara connect kar raha hai…"
+      :"Connect nahi ho paya — dusre server se try kar raha hai…");
+    scheduleReconnect();
+  });
+}
+function scheduleReconnect(){
+  if(reconnectTimer)return;
+  reconnectTimer=setTimeout(function(){reconnectTimer=null;
+    connectBroker((brokerIndex+1)%BROKERS.length);},3000);
+}
+async function onBrokerMessage(topic,payload){
+  var memberId=topic.split("/").pop();
+  if(!payload||payload.length===0){
+    if(members.delete(memberId))renderMembers();
+    return;
+  }
+  try{
+    var data=await decryptAsHost(payload.toString());
+    if(!data||data.id!==memberId)return;
+    if(typeof data.lat!=="number"||typeof data.lng!=="number")return;
+    if(data.lat<-90||data.lat>90||data.lng<-180||data.lng>180)return;
+    if(!data.expiresAt||data.expiresAt<=Date.now()){
+      if(members.delete(memberId))renderMembers();
+      return;
+    }
+    members.set(memberId,{id:memberId,name:String(data.name||"Family member").slice(0,40),
+      lat:data.lat,lng:data.lng,acc:typeof data.acc==="number"?data.acc:null,
+      ts:typeof data.ts==="number"?data.ts:Date.now(),expiresAt:data.expiresAt});
+    renderMembers();
+  }catch(e){/* kharab/dusra data — ignore*/}
+}
+async function publishOwn(force){
+  if(!own.sharing||!own.lastPos)return;
+  if(own.expiresAt<=Date.now()){stopSharing(true);return;}
+  var now=Date.now();
+  if(!force){
+    var moved=lastPublishedPos?distanceMeters(lastPublishedPos,own.lastPos):Infinity;
+    if(now-lastPublishAt<PUBLISH_MIN_INTERVAL_MS&&moved<50)return;
+  }
+  if(!connected||!client){pendingPublish=true;return;}
+  var payload=await encryptForHost({v:1,id:own.id,name:own.name,
+    lat:own.lastPos.lat,lng:own.lastPos.lng,acc:own.lastPos.acc,
+    ts:own.lastPos.ts,expiresAt:own.expiresAt});
+  client.publish(ownTopic(),payload,{qos:1,retain:true});
+  lastPublishAt=now;
+  lastPublishedPos={lat:own.lastPos.lat,lng:own.lastPos.lng};
+}
+function publishClearRetained(){
+  if(!connected||!client){pendingClearRetained=true;return;}
+  client.publish(ownTopic(),"",{qos:1,retain:true});
+}
+
+/* ---------- geolocation ---------- */
+function showGeoError(msg,inSharing){
+  var el=inSharing?$("shareError"):$("geoError");
+  el.textContent=msg; el.classList.add("show");
+}
+function clearGeoErrors(){$("geoError").classList.remove("show");$("shareError").classList.remove("show");}
+function startWatch(){
+  if(!("geolocation" in navigator)){
+    showGeoError("Is browser me location ki suvidha nahi hai. Chrome ya Safari me ye link kholo.",own.sharing);
+    return false;
+  }
+  if(watchId!==null)return true;
+  watchId=navigator.geolocation.watchPosition(
+    function(pos){
+      clearGeoErrors();
+      own.lastPos={lat:pos.coords.latitude,lng:pos.coords.longitude,
+        acc:pos.coords.accuracy,ts:pos.timestamp||Date.now()};
+      if(own.sharing){
+        if(mode==="host"){
+          members.set(own.id,{id:own.id,name:own.name,lat:own.lastPos.lat,lng:own.lastPos.lng,
+            acc:own.lastPos.acc,ts:own.lastPos.ts,expiresAt:own.expiresAt});
+          renderMembers();
+        }
+        publishOwn(false);
+        updateSharingMeta();
+      }
+    },
+    function(err){
+      if(err.code===1){
+        showGeoError("Location permission band hai, isliye sharing nahi ho sakti. "+
+          "Browser ke address bar ke paas wale lock/site-settings me jaakar Location ko Allow karo, phir dobara try karo.",own.sharing);
+        if(own.sharing)stopSharing(false,true);
+      }else if(err.code===2){
+        showGeoError("Abhi GPS location nahi mil rahi. Phone ka Location (GPS) on karo aur khuli jagah me try karo — page khula rakho, milte hi share ho jayegi.",own.sharing);
+      }else{
+        showGeoError("Location milne me time lag raha hai. Page khula rakho, GPS milte hi sharing shuru ho jayegi.",own.sharing);
+      }
+    },
+    {enableHighAccuracy:true,maximumAge:5000,timeout:20000});
+  return true;
+}
+function stopWatch(){ if(watchId!==null){navigator.geolocation.clearWatch(watchId);watchId=null;} }
+
+/* ---------- sharing ---------- */
+function chosenHours(custom,selected,inputId){
+  if(!custom)return selected;
+  var h=parseInt($(inputId).value,10);
+  return (isNaN(h)||h<1||h>MAX_HOURS)?null:h;
+}
+function startSharing(){
+  clearGeoErrors();
+  var name=$("nameInput").value.trim();
+  if(!name){showGeoError("Pehle apna naam likho, taaki host ko pata chale ye location kiski hai.",false);
+    $("nameInput").focus();return;}
+  var hours=chosenHours(customMode,selectedHours,"customHours");
+  if(hours===null){showGeoError("Custom ghante 1 se 720 ke beech likho (jaise 72).",false);
+    $("customHours").focus();return;}
+  own.name=name; own.expiresAt=Date.now()+hours*3600000; own.sharing=true; saveOwn();
+  if(!startWatch()){own.sharing=false;own.expiresAt=0;saveOwn();return;}
+  updateSharingUI();
+  if(own.lastPos)publishOwn(true);
+}
+function extendSharing(){
+  clearGeoErrors();
+  var hours=chosenHours(extCustomMode,extSelectedHours,"extCustomHours");
+  if(hours===null){showGeoError("Custom ghante 1 se 720 ke beech likho (jaise 72).",true);
+    $("extCustomHours").focus();return;}
+  own.expiresAt=Math.min(Math.max(own.expiresAt,Date.now())+hours*3600000,
+    Date.now()+MAX_HOURS*3600000);
+  saveOwn(); updateSharingUI(); publishOwn(true);
+}
+function stopSharing(autoExpired,keepError){
+  var was=own.sharing;
+  own.sharing=false; own.expiresAt=0; stopWatch(); saveOwn();
+  members.delete(own.id);
+  publishClearRetained();
+  updateSharingUI();
+  if(mode==="host")renderMembers();
+  if(autoExpired&&was){
+    var n=$("infoNotice");
+    n.textContent="⏰ Tumhari sharing ka time khatam ho gaya, location share hona band ho gaya hai. Chaaho to dobara share kar sakte ho.";
+    n.classList.add("show");
+  }
+  if(!keepError)clearGeoErrors();
+}
+function updateSharingUI(){
+  $("startCard").hidden=own.sharing;
+  $("sharingCard").hidden=!own.sharing;
+  if(own.sharing)updateSharingMeta();
+}
+function updateSharingMeta(){
+  if(!own.sharing)return;
+  $("remainingText").textContent="⏳ "+formatRemaining(own.expiresAt-Date.now())+" aur share hogi";
+  var end=new Date(own.expiresAt);
+  $("sharingMeta").textContent=own.name+" ki location "+
+    end.toLocaleString("hi-IN",{day:"numeric",month:"short",hour:"numeric",minute:"2-digit"})+
+    " tak sirf host ko dikhegi. Page khula rakho — band karne par host ko last location dikhegi.";
+  $("ownPosText").textContent=own.lastPos
+    ? "📍 Tumhari location host ko bhej di gayi hai ("+formatAgo(own.lastPos.ts)+
+      (own.lastPos.acc?", ±"+Math.round(own.lastPos.acc)+" meter":"")+")."
+    : "📍 GPS location milte hi host ko bhej di jayegi…";
+}
+
+/* ---------- host map + list ---------- */
+function initMap(){
+  map=L.map("map").setView([21.15,79.09],5);
+  L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,
+    attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'}).addTo(map);
+}
+function pinIcon(m){
+  return L.divIcon({className:"",
+    html:'<div class="pin" style="background:'+colorFor(m.id)+'"><span>'+
+      escapeHtml((m.name.trim()[0]||"?").toUpperCase())+"</span></div>",
+    iconSize:[34,34],iconAnchor:[17,32],popupAnchor:[0,-30]});
+}
+function renderMembers(){
+  if(mode!=="host")return;
+  var now=Date.now();
+  members.forEach(function(m,id){if(m.expiresAt<=now)members.delete(id);});
+  var list=Array.from(members.values()).sort(function(a,b){
+    if(a.id===own.id)return -1; if(b.id===own.id)return 1; return b.ts-a.ts;});
+  var seen=new Set();
+  list.forEach(function(m){
+    seen.add(m.id);
+    var live=now-m.ts<=LIVE_WINDOW_MS;
+    var popup="<b>"+escapeHtml(m.name)+(m.id===own.id?" (Aap)":"")+"</b><br>"+
+      (live?"🟢 LIVE":"Last location — "+formatAgo(m.ts))+
+      (m.acc?"<br>Accuracy: lagbhag ±"+Math.round(m.acc)+" meter":"");
+    if(markers.has(m.id))markers.get(m.id).setLatLng([m.lat,m.lng]).setPopupContent(popup);
+    else markers.set(m.id,L.marker([m.lat,m.lng],{icon:pinIcon(m)}).addTo(map).bindPopup(popup));
+  });
+  markers.forEach(function(marker,id){
+    if(!seen.has(id)){map.removeLayer(marker);markers.delete(id);}});
+  if(list.length&&!fittedOnce){fittedOnce=true;fitMap();}
+  var container=$("memberList"); container.textContent="";
+  $("emptyText").hidden=list.length>0;
+  list.forEach(function(m){
+    var live=now-m.ts<=LIVE_WINDOW_MS;
+    var row=document.createElement("div"); row.className="member";
+    var avatar=document.createElement("div"); avatar.className="avatar";
+    avatar.style.background=colorFor(m.id);
+    avatar.textContent=(m.name.trim()[0]||"?").toUpperCase();
+    row.appendChild(avatar);
+    var main=document.createElement("div"); main.className="member-main";
+    var nameLine=document.createElement("div"); nameLine.className="member-name";
+    nameLine.textContent=m.name+(m.id===own.id?" (Aap)":"");
+    var badge=document.createElement("span");
+    badge.className="badge "+(live?"live":"last");
+    badge.textContent=live?"🟢 LIVE":"LAST KNOWN";
+    nameLine.appendChild(badge); main.appendChild(nameLine);
+    var meta=document.createElement("div"); meta.className="member-meta";
+    meta.textContent=(live?"Abhi ki location":"Last location: "+formatAgo(m.ts))+
+      (m.acc?" • ±"+Math.round(m.acc)+" meter":"")+
+      " • sharing "+formatRemaining(m.expiresAt-now)+" aur";
+    main.appendChild(meta); row.appendChild(main);
+    var dir=document.createElement("a"); dir.className="dir-link"; dir.textContent="Directions";
+    dir.href="https://www.google.com/maps/dir/?api=1&destination="+m.lat+","+m.lng;
+    dir.target="_blank"; dir.rel="noopener";
+    row.appendChild(dir);
+    container.appendChild(row);
+  });
+}
+function fitMap(){
+  var pts=Array.from(members.values()).map(function(m){return[m.lat,m.lng];});
+  if(!pts.length)return;
+  if(pts.length===1)map.setView(pts[0],Math.max(map.getZoom(),14));
+  else map.fitBounds(pts,{padding:[40,40]});
+}
+
+/* ---------- duration buttons ---------- */
+function wireDurationRow(rowId,wrapId,inputId,hintId,onChange){
+  var row=$(rowId);
+  row.querySelectorAll(".dur-btn").forEach(function(btn){
+    btn.addEventListener("click",function(){
+      row.querySelectorAll(".dur-btn").forEach(function(b){b.classList.remove("selected");});
+      btn.classList.add("selected");
+      var isCustom=btn.dataset.hours==="custom";
+      $(wrapId).classList.toggle("show",isCustom);
+      onChange(isCustom,isCustom?null:parseInt(btn.dataset.hours,10));
+      if(isCustom)$(inputId).focus();
+    });
+  });
+  $(inputId).addEventListener("input",function(){
+    $(hintId).textContent=hoursHint(parseInt($(inputId).value,10));
+    onChange(true,null);
+  });
+}
+function updateStartLabel(){
+  var h=chosenHours(customMode,selectedHours,"customHours");
+  $("startBtn").textContent="📍 Location share karo"+(h?" ("+h+" ghante)":"");
+}
+
+/* ---------- copy buttons ---------- */
+document.querySelectorAll("[data-copy]").forEach(function(btn){
+  btn.addEventListener("click",async function(){
+    var input=$(btn.dataset.copy);
+    try{ await navigator.clipboard.writeText(input.value); btn.textContent="Copy ho gaya ✅"; }
+    catch(e){ input.select();
+      try{ document.execCommand("copy"); btn.textContent="Copy ho gaya ✅"; }
+      catch(e2){ btn.textContent="Select karke copy karo"; } }
+    setTimeout(function(){btn.textContent="Copy karo";},2500);
+  });
+});
+
+/* ---------- init ---------- */
+async function init(){
+  var hash=location.hash.replace(/^#/,"");
+  if(hash==="setup"){ await runSetup(); return; }
+  var params=new URLSearchParams(hash);
+  var hostToken=params.get("host"), joinToken=params.get("join");
+  if(!hostToken&&!joinToken) return;               // band page
+  var token;
+  try{
+    token=parseToken(hostToken||joinToken, !!hostToken);
+    await importHostKeys(token, !!hostToken);
+  }catch(e){ return; }                              // galat link = band page
+  mode=hostToken?"host":"member";
+  roomId=token.r;
+  var roomHash=await sha256Hex(b64UrlToBytes(roomId));
+  topicBase="flt/v2/"+roomHash;
+  storageKey="flt:"+roomHash.slice(0,16)+":own";
+
+  $("closedView").hidden=true;
+  $("appView").hidden=false;
+  if(mode==="host"){
+    $("modeSub").textContent="👑 Tum host ho — sab family members ki location sirf tumhe dikhegi.";
+    $("hostOnly").hidden=false;
+    $("memberLink").value=baseUrl()+"#join="+
+      encodeToken({v:1,r:token.r,x:token.x,y:token.y});
+    initMap();
+  }else{
+    $("modeSub").textContent="Tumhari location sirf host ko dikhegi — dusre members ko nahi. "+
+      "Koi app, account ya login nahi chahiye.";
+  }
+
+  loadOwn();
+  if(!own.id){own.id=randomId();saveOwn();}
+  if(own.name)$("nameInput").value=own.name;
+
+  connectBroker(0);
+
+  if(own.expiresAt>Date.now()&&own.name){
+    own.sharing=true; startWatch(); updateSharingUI();
+  }else if(own.expiresAt&&own.expiresAt<=Date.now()){
+    own.expiresAt=0; saveOwn(); pendingClearRetained=true;
+    if(connected){pendingClearRetained=false;publishClearRetained();}
+  }
+  if(mode==="host")renderMembers();
+}
+
+wireDurationRow("durRow","customWrap","customHours","customHint",function(isCustom,hours){
+  customMode=isCustom; if(hours)selectedHours=hours; updateStartLabel();
+});
+wireDurationRow("extRow","extCustomWrap","extCustomHours","extCustomHint",function(isCustom,hours){
+  extCustomMode=isCustom; if(hours)extSelectedHours=hours;
+});
+$("startBtn").addEventListener("click",startSharing);
+$("extendBtn").addEventListener("click",extendSharing);
+$("stopBtn").addEventListener("click",function(){stopSharing(false);});
+$("fitBtn").addEventListener("click",fitMap);
+$("nameInput").addEventListener("change",function(){
+  own.name=$("nameInput").value.trim(); saveOwn();
+  if(own.sharing)publishOwn(true);
+});
+setInterval(function(){
+  if(own.sharing){
+    if(own.expiresAt<=Date.now()){stopSharing(true);return;}
+    updateSharingMeta();
+  }
+},1000);
+setInterval(function(){
+  if(mode==="closed"||mode==="setup")return;
+  if(own.sharing&&own.lastPos){
+    own.lastPos.ts=Date.now();
+    if(mode==="host"){
+      members.set(own.id,{id:own.id,name:own.name,lat:own.lastPos.lat,lng:own.lastPos.lng,
+        acc:own.lastPos.acc,ts:own.lastPos.ts,expiresAt:own.expiresAt});
+    }
+    publishOwn(true);
+  }
+  if(mode==="host")renderMembers();
+},HEARTBEAT_MS);
+document.addEventListener("visibilitychange",function(){
+  if(!document.hidden&&own.sharing&&own.lastPos){
+    own.lastPos.ts=Date.now(); publishOwn(true);
+    if(mode==="host")renderMembers();
+  }
+});
+window.addEventListener("hashchange",function(){ location.reload(); });
+
+init().catch(function(){
+  /* kuch bhi gadbad ho to band page hi dikhe — data kabhi leak na ho */
+  $("closedView").hidden=false;
+  $("setupView").hidden=true;
+  $("appView").hidden=true;
+});
+</script>
+</body>
+</html>
