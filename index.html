@@ -286,8 +286,8 @@ var roomId = null;              // base64url string (dono links me)
 var hostPublicKey = null;       // CryptoKey (member + host dono ke paas)
 var hostPrivateKey = null;      // CryptoKey (sirf host)
 var topicBase = null, storageKey = null;
-var client=null, connected=false, brokerIndex=0, attemptSeq=0;
-var reconnectTimer=null, connectWatchdog=null;
+var brokerState=BROKERS.map(function(){return {client:null,connected:false,attempt:0,timer:null,watchdog:null};});
+function anyConnected(){ return brokerState.some(function(b){return b.connected&&b.client;}); }
 var pendingClearRetained=false, pendingPublish=false;
 var own={ id:null, name:"", expiresAt:0, sharing:false, lastPos:null };
 var watchId=null, lastPublishAt=0, lastPublishedPos=null;
@@ -378,50 +378,57 @@ function setConnStatus(state,text){
 
 /* ---------- MQTT ---------- */
 function ownTopic(){ return topicBase+"/m/"+own.id; }
+function connectAllBrokers(){
+  // Dono servers se ek saath connect: host aur member alag-alag server
+  // par atak jayein to location kabhi nahi pahunchegi, isliye publish
+  // aur subscribe dono servers par hota hai.
+  for(var i=0;i<BROKERS.length;i++)connectBroker(i);
+}
 function connectBroker(index){
-  brokerIndex=index;
-  var attempt=++attemptSeq;
-  setConnStatus("wait","Connect ho raha hai…");
+  var b=brokerState[index];
+  var attempt=++b.attempt;
+  if(!anyConnected())setConnStatus("wait","Connect ho raha hai…");
   var c=mqtt.connect(BROKERS[index],{clientId:"flt-"+randomId(),clean:true,
     reconnectPeriod:0,connectTimeout:8000,keepalive:30});
-  client=c;
-  clearTimeout(connectWatchdog);
-  connectWatchdog=setTimeout(function(){
-    if(attempt===attemptSeq&&!connected){ try{c.end(true);}catch(e){} scheduleReconnect(); }
+  b.client=c; b.connected=false;
+  clearTimeout(b.watchdog);
+  b.watchdog=setTimeout(function(){
+    if(attempt===b.attempt&&!b.connected){ try{c.end(true);}catch(e){} scheduleReconnect(index); }
   },10000);
   c.on("connect",function(){
-    if(attempt!==attemptSeq)return;
-    connected=true; clearTimeout(connectWatchdog);
+    if(attempt!==b.attempt)return;
+    b.connected=true; clearTimeout(b.watchdog);
     setConnStatus("on","Connected hai ✅");
     if(mode==="host"){
       c.subscribe(topicBase+"/m/+",{qos:1},function(err){
-        if(err)setConnStatus("wait","Connected hai, par data lene me dikkat hai…");
+        if(err&&!anyConnected())setConnStatus("wait","Connected hai, par data lene me dikkat hai…");
       });
     }
-    if(pendingClearRetained){pendingClearRetained=false;publishClearRetained();}
+    if(pendingClearRetained&&!own.sharing&&own.id)
+      c.publish(ownTopic(),"",{qos:1,retain:true});
     if(own.sharing&&own.lastPos)publishOwn(true);
     else if(pendingPublish){pendingPublish=false;publishOwn(true);}
   });
   c.on("message",function(topic,payload){
-    if(attempt!==attemptSeq||mode!=="host")return;
+    if(attempt!==b.attempt||mode!=="host")return;
     onBrokerMessage(topic,payload);
   });
   c.on("error",function(){
-    if(attempt===attemptSeq&&!connected)
+    if(attempt===b.attempt&&!anyConnected())
       setConnStatus("wait","Connection me dikkat hai, dobara try kar raha hai…");
   });
   c.on("close",function(){
-    if(attempt!==attemptSeq)return;
-    var was=connected; connected=false; clearTimeout(connectWatchdog);
-    setConnStatus("off",was?"Connection toot gaya — dobara connect kar raha hai…"
-      :"Connect nahi ho paya — dusre server se try kar raha hai…");
-    scheduleReconnect();
+    if(attempt!==b.attempt)return;
+    b.connected=false; clearTimeout(b.watchdog);
+    if(!anyConnected())
+      setConnStatus("off","Connection toot gaya — dobara connect kar raha hai…");
+    scheduleReconnect(index);
   });
 }
-function scheduleReconnect(){
-  if(reconnectTimer)return;
-  reconnectTimer=setTimeout(function(){reconnectTimer=null;
-    connectBroker((brokerIndex+1)%BROKERS.length);},3000);
+function scheduleReconnect(index){
+  var b=brokerState[index];
+  if(b.timer)return;
+  b.timer=setTimeout(function(){b.timer=null;connectBroker(index);},3000);
 }
 async function onBrokerMessage(topic,payload){
   var memberId=topic.split("/").pop();
@@ -452,17 +459,22 @@ async function publishOwn(force){
     var moved=lastPublishedPos?distanceMeters(lastPublishedPos,own.lastPos):Infinity;
     if(now-lastPublishAt<PUBLISH_MIN_INTERVAL_MS&&moved<50)return;
   }
-  if(!connected||!client){pendingPublish=true;return;}
+  if(!anyConnected()){pendingPublish=true;return;}
   var payload=await encryptForHost({v:1,id:own.id,name:own.name,
     lat:own.lastPos.lat,lng:own.lastPos.lng,acc:own.lastPos.acc,
     ts:own.lastPos.ts,expiresAt:own.expiresAt});
-  client.publish(ownTopic(),payload,{qos:1,retain:true});
+  pendingClearRetained=false;
+  brokerState.forEach(function(b){
+    if(b.connected&&b.client)b.client.publish(ownTopic(),payload,{qos:1,retain:true});
+  });
   lastPublishAt=now;
   lastPublishedPos={lat:own.lastPos.lat,lng:own.lastPos.lng};
 }
 function publishClearRetained(){
-  if(!connected||!client){pendingClearRetained=true;return;}
-  client.publish(ownTopic(),"",{qos:1,retain:true});
+  pendingClearRetained=true;
+  brokerState.forEach(function(b){
+    if(b.connected&&b.client)b.client.publish(ownTopic(),"",{qos:1,retain:true});
+  });
 }
 
 /* ---------- geolocation ---------- */
@@ -704,13 +716,13 @@ async function init(){
   if(!own.id){own.id=randomId();saveOwn();}
   if(own.name)$("nameInput").value=own.name;
 
-  connectBroker(0);
+  connectAllBrokers();
 
   if(own.expiresAt>Date.now()&&own.name){
     own.sharing=true; startWatch(); updateSharingUI();
   }else if(own.expiresAt&&own.expiresAt<=Date.now()){
     own.expiresAt=0; saveOwn(); pendingClearRetained=true;
-    if(connected){pendingClearRetained=false;publishClearRetained();}
+    publishClearRetained();
   }
   if(mode==="host")renderMembers();
 }
